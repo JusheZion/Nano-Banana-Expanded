@@ -115,6 +115,37 @@ function deferred<T>() {
 }
 
 describe('ImageshopImportPanel', () => {
+  it('does not publish a processed result after the source file changes', async () => {
+    const oldRequest = deferred<{ ok: true; imageDataUrl: string }>();
+    imageMocks.generateImage.mockReturnValueOnce(oldRequest.promise);
+    render(<ImageshopImportPanel />);
+    const input = screen.getByLabelText(/Choose file/);
+    const pick = (name: string) => fireEvent.change(input, {
+      target: { files: [new File(['image'], name, { type: 'image/png' })] },
+    });
+    pick('first.png');
+    fireEvent.click(screen.getByRole('button', { name: 'Process' }));
+    expect(imageMocks.generateImage).toHaveBeenCalledTimes(1);
+    pick('second.png');
+    await act(async () => oldRequest.resolve({ ok: true, imageDataUrl: 'data:image/png;base64,old' }));
+    expect((screen.getByRole('button', { name: 'Save to vault' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('second.png')).toBeTruthy();
+  });
+
+  it('clears the previous source when a replacement is invalid', () => {
+    render(<ImageshopImportPanel />);
+    const input = screen.getByLabelText(/Choose file/);
+    fireEvent.change(input, {
+      target: { files: [new File(['image'], 'first.png', { type: 'image/png' })] },
+    });
+    fireEvent.change(input, {
+      target: { files: [new File(['text'], 'invalid.txt', { type: 'text/plain' })] },
+    });
+    expect((screen.getByRole('button', { name: 'Process' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('No file selected')).toBeTruthy();
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the newest profile options when an older vault request finishes last', async () => {
     const older = deferred<Array<{ profileName: string }>>();
     const newer = deferred<Array<{ profileName: string }>>();

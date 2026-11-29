@@ -585,3 +585,37 @@
   - `.claude/launch.json`, `AGENTS.md`, `supabase/functions/tsconfig.tsbuildinfo`, and both `.superpowers/brainstorm/` folders remain user-owned and uncommitted.
   - The DOX pass left AGENTS files unchanged because no durable contract, ownership boundary, permission, workflow, or child index changed.
   - No deployment, production-data mutation, live Supabase write, dependency update, or credential access was performed.
+
+### 2026-11-29 09:56 EST - Fix: Own Imageshop imports by selected file
+
+- Job ID: 20261129-071612-arcs-imageshop-source
+- Workflow: Heavy
+- Workflow version: lean-routing-2026-08-03
+- Model: gpt-6.2-sol
+- Started: approximately 2026-11-29 08:10 EST, before the regression edits
+- Finished: 2026-11-29 09:56 EST
+- Elapsed: not reliable; the host reported large time jumps during test runs
+- Feature or system area: Imageshop external image import
+- Initial outcome: partial; both added regressions reproduced the defects.
+- Outcome: partial; the fixes are verified, but the full suite did not pass in one run.
+- Rerouted: none
+- Failed fix attempts: 0
+- Bugs:
+  - Pre-existing: 2
+  - Introduced and caught: 0
+  - Escaped regression: 0
+- Release result: success; audit branch only, no deployment.
+- Related job ID: none
+- Files changed: `src/portals/storyline/ImageshopImportPanel.tsx`, `src/portals/storyline/useImageshopImportSource.ts`, `src/portals/storyline/__tests__/ImageshopImportPanel.test.tsx`, `walkthrough.md`
+- Steps taken:
+  1. Reproduced a model result carrying across file selection and an invalid replacement leaving the old file active.
+  2. Moved file reader and object URL ownership into the source hook and restricted model completion to the active source.
+  3. Kept the processed URL, seed, and options in one record and preserved explicit save.
+- Tests run:
+  - `npx vitest run src/portals/storyline/__tests__/ImageshopImportPanel.test.tsx -t 'source file changes|replacement is invalid' --pool=threads --maxWorkers=1` failed before the fix as expected.
+  - The same file without the name filter passed twice, 1 file and 5 tests.
+  - `npm run lint && npm run build` passed, including TypeScript and 2,702 Vite modules.
+  - `npm run test -- --run --pool=threads --maxWorkers=1 --reporter=dot` reported 193 passing files and 1,634 passing tests, plus two timeouts and three worker startup errors.
+  - The five affected files reran with `npx vitest run --pool=threads --maxWorkers=1`: 94 of 96 tests passed, with two different timeouts. Filtering to all four timed-out cases with `--testTimeout=1800000` passed 4 of 4.
+  - Node filesystem catalog check and loopback Vite preview HTTP check passed. No signed-in browser or live service was used.
+- Notes: No DOX ownership changed; preserve unrelated working tree edits. Re-run the full suite on a stable host before deployment.

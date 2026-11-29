@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { generateImage, type OnyxModelId } from '@/shared/api/geminiImageApi';
 import {
   saveImportedImageToAssetVault,
@@ -17,10 +17,8 @@ import {
   type StudioPreviewAspectId,
 } from '@/shared/utils/studioPreviewLayout';
 import type { StoryBeatAspectRatio } from '@/portals/storyline/storylineTypes';
-import {
-  buildImageshopImportPrompt,
-  IMAGESHOP_IMPORT_MAX_FILE_BYTES,
-} from '@/portals/storyline/imageshopImportPrompt';
+import { buildImageshopImportPrompt } from '@/portals/storyline/imageshopImportPrompt';
+import { useImageshopImportSource } from './useImageshopImportSource';
 import {
   useImageshopVaultOptions,
   type VaultOptionTarget,
@@ -33,32 +31,34 @@ function formatGeminiClientError(message: string): string {
   return message;
 }
 
-/** Options that were used for the last successful `generateImage` call (paired with `importSeed`). */
-type ImageshopProcessingSnapshot = {
+interface ImageshopProcessingSnapshot {
   retouch: boolean;
   stylePreset?: string;
   styleExtra?: string;
   aspectRatio: StoryBeatAspectRatio;
   vaultTarget: VaultOptionTarget;
   userNote?: string;
-};
+}
+
+interface ProcessedImport {
+  url: string;
+  seed: number;
+  options: ImageshopProcessingSnapshot;
+}
 
 export function ImageshopImportPanel() {
-  const importReaderRef = useRef<FileReader | null>(null);
-  const [importObjectUrl, setImportObjectUrl] = useState<string | null>(null);
-  const [importOriginalDataUrl, setImportOriginalDataUrl] = useState<string | null>(null);
-  const [importFileName, setImportFileName] = useState<string>('');
+  const { source, dataUrl: importOriginalDataUrl, error: sourceError, select, isCurrent } =
+    useImageshopImportSource();
+  const importObjectUrl = source?.url;
+  const importFileName = source?.name;
   const [importRetouch, setImportRetouch] = useState(true);
   const [importStylePreset, setImportStylePreset] = useState('');
   const [importStyleExtra, setImportStyleExtra] = useState('');
   const [importUserNote, setImportUserNote] = useState('');
   const [importAspect, setImportAspect] = useState<StoryBeatAspectRatio>('9:16');
   const [importVaultTarget, setImportVaultTarget] = useState<VaultOptionTarget>('npc');
-  const [importProcessedUrl, setImportProcessedUrl] = useState<string | null>(null);
-  /** Metadata for `processing` in vault saves — frozen at generation time (with `importSeed`), not live UI. */
-  const [importProcessingSnapshot, setImportProcessingSnapshot] =
-    useState<ImageshopProcessingSnapshot | null>(null);
-  const [importSeed, setImportSeed] = useState<number | null>(null);
+  const [processed, setProcessed] = useState<ProcessedImport | null>(null);
+  const importProcessedUrl = processed?.url;
   const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [importSaveError, setImportSaveError] = useState<string | null>(null);
@@ -94,95 +94,17 @@ export function ImageshopImportPanel() {
     [importAspect, importRetouch, importStyleExtra, importStylePreset, importVaultTarget]
   );
 
-  const processingForPersist = useMemo((): Record<string, unknown> => {
-    const s = importProcessingSnapshot;
-    if (!s) return { ...processingMeta };
-    return {
-      retouch: s.retouch,
-      ...(s.stylePreset !== undefined ? { stylePreset: s.stylePreset } : {}),
-      ...(s.styleExtra !== undefined ? { styleExtra: s.styleExtra } : {}),
-      aspectRatio: s.aspectRatio,
-      vaultTarget: s.vaultTarget,
-      ...(s.userNote ? { userNote: s.userNote } : {}),
-    };
-  }, [importProcessingSnapshot, processingMeta]);
-
-  useEffect(() => {
-    return () => {
-      if (importObjectUrl?.startsWith('blob:')) {
-        try {
-          URL.revokeObjectURL(importObjectUrl);
-        } catch {
-          /* ignore */
-        }
-      }
-    };
-  }, [importObjectUrl]);
-
-  useEffect(() => {
-    return () => {
-      const reader = importReaderRef.current;
-      importReaderRef.current = null;
-      reader?.abort();
-    };
-  }, []);
-
-  const onPickFile = useCallback(
-    (files: FileList | null) => {
-      const previousReader = importReaderRef.current;
-      importReaderRef.current = null;
-      previousReader?.abort();
-      setImportError(null);
-      setImportSaveError(null);
-      setImportSaveNotice(null);
-      setImportProcessedUrl(null);
-      setImportProcessingSnapshot(null);
-      setImportSeed(null);
-      setImportOriginalDataUrl(null);
-      const file = files?.[0];
-      if (!file) return;
-      if (!file.type.startsWith('image/')) {
-        setImportError('Choose an image file (PNG, JPEG, or WebP).');
-        return;
-      }
-      if (file.size > IMAGESHOP_IMPORT_MAX_FILE_BYTES) {
-        setImportError(
-          `File is too large (max ${Math.round(IMAGESHOP_IMPORT_MAX_FILE_BYTES / (1024 * 1024))} MB).`
-        );
-        return;
-      }
-      setImportObjectUrl((prev) => {
-        if (prev?.startsWith('blob:')) {
-          try {
-            URL.revokeObjectURL(prev);
-          } catch {
-            /* ignore */
-          }
-        }
-        return URL.createObjectURL(file);
-      });
-      setImportFileName(file.name);
-      const reader = new FileReader();
-      importReaderRef.current = reader;
-      reader.onload = () => {
-        if (importReaderRef.current !== reader) return;
-        if (typeof reader.result === 'string') setImportOriginalDataUrl(reader.result);
-      };
-      reader.onerror = () => {
-        if (importReaderRef.current !== reader) return;
-        setImportOriginalDataUrl(null);
-        setImportError('Could not prepare this image for direct vault upload.');
-      };
-      reader.onloadend = () => {
-        if (importReaderRef.current === reader) importReaderRef.current = null;
-      };
-      reader.readAsDataURL(file);
-    },
-    []
-  );
+  const onPickFile = (file: File) => {
+    select(file);
+    setImportError(null);
+    setImportSaveError(null);
+    setImportSaveNotice(null);
+    setProcessed(null);
+    setImportBusy(false);
+  };
 
   const runProcess = useCallback(async () => {
-    if (!importObjectUrl) {
+    if (!source || !isCurrent(source)) {
       setImportError('Choose an image file first.');
       return;
     }
@@ -204,37 +126,38 @@ export function ImageshopImportPanel() {
         modelId,
         context: labContext,
       });
+      if (!isCurrent(source)) return;
       if (!res.ok) {
         if ('blocked' in res && res.blocked) setImportError('Blocked by safety filters.');
         else if ('error' in res) setImportError(formatGeminiClientError(res.error));
         else setImportError('Processing failed.');
         return;
       }
-      setImportProcessedUrl(res.imageDataUrl);
       setImportSaveNotice(null);
-      setImportSeed(seed);
-      setImportProcessingSnapshot({
-        retouch: importRetouch,
-        stylePreset: importStylePreset.trim() || undefined,
-        styleExtra: importStyleExtra.trim() || undefined,
-        aspectRatio: importAspect,
-        vaultTarget: importVaultTarget,
-        userNote: importUserNote.trim() || undefined,
+      setProcessed({
+        url: res.imageDataUrl,
+        seed,
+        options: { ...processingMeta, userNote: importUserNote.trim() || undefined },
       });
+    } catch (error) {
+      if (isCurrent(source)) {
+        setImportError(error instanceof Error ? formatGeminiClientError(error.message) : 'Processing failed.');
+      }
     } finally {
-      setImportBusy(false);
+      if (isCurrent(source)) setImportBusy(false);
     }
   }, [
     importAspect,
-    importObjectUrl,
     importRetouch,
     importStyleExtra,
     importStylePreset,
     importUserNote,
-    importVaultTarget,
+    isCurrent,
     labContext,
     modelId,
+    processingMeta,
     referenceImageUrls,
+    source,
   ]);
 
   const getMatchedProfile = useCallback(
@@ -258,8 +181,8 @@ export function ImageshopImportPanel() {
   );
 
   const handleSave = useCallback(async (source: 'processed' | 'original' = 'processed') => {
-    const imageUrl = source === 'original' ? importOriginalDataUrl : importProcessedUrl;
-    const seedForSave = source === 'original' ? null : importSeed;
+    const imageUrl = source === 'original' ? importOriginalDataUrl : processed?.url;
+    const seedForSave = source === 'original' ? null : processed?.seed;
     const processingForSave =
       source === 'original'
         ? {
@@ -267,7 +190,7 @@ export function ImageshopImportPanel() {
             directUpload: true,
             sourceFileName: importFileName || undefined,
           }
-        : processingForPersist;
+        : { ...processed?.options };
 
     if (!imageUrl) {
       setImportSaveError(source === 'original' ? 'Choose an image before uploading.' : 'Process an image before saving.');
@@ -403,11 +326,9 @@ export function ImageshopImportPanel() {
     getMatchedProfile,
     importFileName,
     importOriginalDataUrl,
-    importProcessedUrl,
-    importSeed,
     importVaultTarget,
     npcLabel,
-    processingForPersist,
+    processed,
     processingMeta,
     profileName,
     supabaseReady,
@@ -434,7 +355,12 @@ export function ImageshopImportPanel() {
             type="file"
             accept="image/png,image/jpeg,image/webp,image/*"
             className="hidden"
-            onChange={(e) => onPickFile(e.target.files)}
+            disabled={importSavePending}
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (file) onPickFile(file);
+            }}
           />
         </label>
         {importFileName ? (
@@ -645,7 +571,7 @@ export function ImageshopImportPanel() {
         </div>
       ) : null}
 
-      {importError ? <p className="mt-2 text-xs text-red-200/90">{importError}</p> : null}
+      {importError || sourceError ? <p role="alert" className="mt-2 text-xs text-red-200/90">{importError || sourceError}</p> : null}
       {importSaveError ? <p className="mt-2 text-xs text-red-200/90">{importSaveError}</p> : null}
       {importSaveNotice ? <p className="mt-2 text-xs text-emerald-200/90">{importSaveNotice}</p> : null}
 

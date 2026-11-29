@@ -17803,3 +17803,37 @@ Modified:
 ### Next steps
 
 - Continue the scheduled weekly audit from this verified baseline.
+
+## Weekly Imageshop import ownership audit - 2026-11-29
+
+### What changed
+
+- A completed model request can no longer show a preview or enable saving after its source file has been replaced.
+- An invalid replacement clears the previous filename and preview and disables processing. Cancelling the picker leaves the selection alone.
+- File selection creates one preview URL. Replacement or unmount revokes it and aborts its pending read. The old implementation also revoked URLs inside a React state updater.
+
+### Files touched
+
+- `src/portals/storyline/ImageshopImportPanel.tsx`
+- `src/portals/storyline/useImageshopImportSource.ts`
+- `src/portals/storyline/__tests__/ImageshopImportPanel.test.tsx`
+- `walkthrough.md` and `logs/agent-change-log.md`
+
+### Implementation notes
+
+- The source hook owns validation, the browser file reader, URL lifetime, and the identity check used by asynchronous processing.
+- The panel stores the result URL, seed, and generation options in one typed record. Late requests cannot change the current selection's result, error, or busy state. An already submitted model request is not cancelled remotely.
+- File selection is disabled during a vault save. The picker can select the same file again after an error. Existing preview-first and explicit save behavior remains.
+- No DOX ownership or child index changed. Existing local AGENTS edits were preserved.
+
+### Verification
+
+- Both new regressions failed against the baseline. All 5 Imageshop tests passed after the fix.
+- ESLint and the TypeScript-backed production build passed. Vite transformed 2,702 modules.
+- All 47 comic catalog entries resolved under `public`. A loopback production preview served HTML, its entry JavaScript, and a sample image with the expected content types.
+- Full run: 193 files and 1,634 tests passed; two tests timed out and three workers failed to start. A five-file retry ran all previously affected files but timed out in two different tests. A targeted run with a larger command-line timeout passed all four tests that timed out across the two runs. No test configuration was changed.
+
+### Risks or caveats
+
+- No signed-in browser session, paid model request, live vault write, or deployment was exercised.
+- Re-run the full suite on a stable host before deployment. Vitest reported 1,426 seconds for a retry that returned in seconds, and the timed-out tests changed between runs.
