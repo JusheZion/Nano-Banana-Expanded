@@ -619,3 +619,38 @@
   - The five affected files reran with `npx vitest run --pool=threads --maxWorkers=1`: 94 of 96 tests passed, with two different timeouts. Filtering to all four timed-out cases with `--testTimeout=1800000` passed 4 of 4.
   - Node filesystem catalog check and loopback Vite preview HTTP check passed. No signed-in browser or live service was used.
 - Notes: No DOX ownership changed; preserve unrelated working tree edits. Re-run the full suite on a stable host before deployment.
+
+### 2026-12-06 09:00 EST - Fix: Preserve reference image destinations and type Vite keys
+
+- Job ID: 20261206-072132-arcs-reference-intake
+- Workflow: Heavy
+- Workflow version: lean-routing-2026-08-03
+- Model: gpt-6.2-sol
+- Started: approximately 2026-12-06 07:42 EST, before the regression edits
+- Finished: approximately 2026-12-06 09:00 EST
+- Elapsed: not reliable; the host clock advanced disproportionately during checks.
+- Feature or system area: Studio reference image intake and Vite environment declarations
+- Initial outcome: partial; both UI regressions and the Vite type regression exposed their expected failures.
+- Outcome: partial; fixes, build, and focused checks passed, but the full suite required targeted retries.
+- Rerouted: none
+- Failed fix attempts: 0
+- Bugs:
+  - Pre-existing: 3
+  - Introduced and caught: 0
+  - Escaped regression: 0
+- Release result: success; audit branch only, no deployment.
+- Related job ID: none
+- Files changed: `CharacterStudio.tsx`, `AssetStudioReferencesPanel.tsx`, `AssetStudioReferencesPanel.test.tsx`, `referenceImageIntake.ts`, `vite-env.d.ts`, `viteAssets.test.ts`, and `walkthrough.md`.
+- Steps taken:
+  1. Reproduced a stale clipboard destination and a file read that cleared the next picker's slot.
+  2. Shared the intake implementation across studios and limited Asset reference panel renders to relevant state and props.
+  3. Verified the permissive Vite environment fallback and opted into strict keys.
+- Tests run:
+  - `npx vitest run src/portals/asset-studio/AssetStudioReferencesPanel.test.tsx --pool=threads --maxWorkers=1` reproduced both bugs.
+  - `npx tsc -b --pretty false` reproduced the Vite type assertion failure before the fix.
+  - Focused Vitest with the Asset reference and Vite asset files passed, most recently 2 files and 5 tests.
+  - `npm run lint`, targeted ESLint after the declaration edit, and `npm run build` passed. The build ran TypeScript and transformed 2,703 modules.
+  - `npm run test -- --run --pool=threads --maxWorkers=1 --reporter=dot` passed 196 files and 1,652 tests, with one Writer timeout and two worker startup failures.
+  - Targeted Vitest retry with `--pool=threads --maxWorkers=1 --testTimeout=120000` passed WriterOutlinePasteReview, SigilRegistry, and circularPanelPaths: 3 files and 73 tests.
+  - Node filesystem catalog check and local Vite preview HTTP smoke passed.
+- Notes: Existing local edits were excluded. No live model, vault, or deployment action ran. Recheck the full suite on a stable host before deploying.

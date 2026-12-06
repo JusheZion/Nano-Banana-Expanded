@@ -17837,3 +17837,29 @@ Modified:
 
 - No signed-in browser session, paid model request, live vault write, or deployment was exercised.
 - Re-run the full suite on a stable host before deployment. Vitest reported 1,426 seconds for a retry that returned in seconds, and the timed-out tests changed between runs.
+
+## Weekly reference-image intake audit - 2026-12-06
+
+### What changed
+
+- In Asset and Character Studio, clipboard paste now finds an empty reference slot after the image is read, so it does not overwrite an image added during that read.
+- An upload consumes its picker destination before reading the file. A late completion cannot clear a newer picker's destination, and clearing the input early permits reselecting the same file.
+- Both studios use `src/shared/utils/referenceImageIntake.ts`. The Asset reference panel uses a shallow store selector and React memoization around its existing UI.
+- Opted into Vite's strict environment-key typing. Misspelled keys now fail TypeScript instead of falling through to `any`; declared optional values are still optional.
+
+### Files touched
+
+- `src/portals/CharacterStudio.tsx`
+- `src/portals/asset-studio/AssetStudioReferencesPanel.tsx`
+- `src/portals/asset-studio/AssetStudioReferencesPanel.test.tsx`
+- `src/shared/utils/referenceImageIntake.ts`
+- `src/vite-env.d.ts` and `src/shared/__tests__/viteAssets.test.ts`
+- `walkthrough.md` and `logs/agent-change-log.md`
+
+### Verification and scope
+
+- Both overlap regressions failed before the fix. The focused reference and Vite asset tests passed, 2 files and 4 tests.
+- All 47 comic catalog paths resolved under `public`. No environment values or deployment settings changed.
+- The Vite type assertion failed before the strict option was enabled. Final focused verification passed 2 files and 5 tests. ESLint, TypeScript, the 2,703-module production build, and a local production preview HTTP smoke passed.
+- The full run passed 196 files and 1,652 tests, with one timeout and two worker startup failures. A targeted retry with a longer command-line timeout passed all 73 tests in the three affected files. No test settings were changed in the repo. Run a clean full suite before deployment.
+- No deployment, live vault write, API call, or signed-in browser session. No DOX ownership or child index changed.

@@ -1,11 +1,12 @@
-import React from 'react';
+import React, { memo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { Archive, Upload } from 'lucide-react';
 import { Tooltip } from '@/shared/components/Tooltip';
 import { useAssetStudioStore } from '@/stores/assetStudioStore';
-import { getSlotLabel } from '@/shared/constants/referenceSlots';
+import { getSlotLabel, REFERENCE_SLOT_COUNT } from '@/shared/constants/referenceSlots';
 import { ArcsStorageImg } from '@/components/ui/ArcsStorageImg';
 import { goldTextStyle } from './assetStudioShared';
-import { readBlobAsDataUrl } from '@/shared/utils/blobDataUrl';
+import { pasteReferenceImage, uploadReferenceImage } from '@/shared/utils/referenceImageIntake';
 
 type Props = {
   uploadInputRef: React.RefObject<HTMLInputElement | null>;
@@ -18,15 +19,23 @@ type Props = {
   >;
 };
 
-export const AssetStudioReferencesPanel: React.FC<Props> = ({
+export const AssetStudioReferencesPanel = memo(function AssetStudioReferencesPanel({
   uploadInputRef,
   uploadSlotIndexRef,
   focusedReferenceSlotIndex,
   setFocusedReferenceSlotIndex,
   setRecallSlotIndex,
   setRefHoverPreview,
-}) => {
-  const store = useAssetStudioStore();
+}: Props) {
+  const store = useAssetStudioStore(useShallow((state) => ({
+    referenceImageUrls: state.referenceImageUrls,
+    currentLiveImageUrl: state.currentLiveImageUrl,
+    setCurrentLiveImageUrl: state.setCurrentLiveImageUrl,
+    setGenerationStatus: state.setGenerationStatus,
+    removeReferenceImage: state.removeReferenceImage,
+    clearAllReferenceSlots: state.clearAllReferenceSlots,
+    clearReferenceSlotsKeepLive: state.clearReferenceSlotsKeepLive,
+  })));
 
   return (
     <>
@@ -42,19 +51,10 @@ export const AssetStudioReferencesPanel: React.FC<Props> = ({
         accept="image/*"
         className="hidden"
         onChange={async (e) => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          const slotIndex = uploadSlotIndexRef.current;
-          if (slotIndex == null) return;
           try {
-            const url = await readBlobAsDataUrl(file);
-            store.setReferenceImageAt(slotIndex, url);
-            store.setCurrentLiveImageUrl(url);
+            await uploadReferenceImage(useAssetStudioStore.getState, e.currentTarget, uploadSlotIndexRef);
           } catch {
             store.setGenerationStatus('error', 'Could not read the uploaded image.');
-          } finally {
-            uploadSlotIndexRef.current = null;
-            e.target.value = '';
           }
         }}
       />
@@ -149,22 +149,7 @@ export const AssetStudioReferencesPanel: React.FC<Props> = ({
               type="button"
               onClick={async () => {
                 try {
-                  const clipItems = await navigator.clipboard.read();
-                  for (const item of clipItems) {
-                    for (const type of item.types) {
-                      if (type.startsWith('image/')) {
-                        const blob = await item.getType(type);
-                        const url = await readBlobAsDataUrl(blob);
-                        const slots = Array.from({ length: 14 }, (_, i) => store.referenceImageUrls[i]);
-                        const firstEmpty = slots.findIndex((u) => !u);
-                        if (firstEmpty >= 0) {
-                          store.setReferenceImageAt(firstEmpty, url);
-                          store.setCurrentLiveImageUrl(url);
-                        }
-                        return;
-                      }
-                    }
-                  }
+                  await pasteReferenceImage(useAssetStudioStore.getState);
                 } catch {
                   store.setGenerationStatus('error', 'Could not paste image from clipboard.');
                 }
@@ -180,13 +165,13 @@ export const AssetStudioReferencesPanel: React.FC<Props> = ({
         Click a thumbnail to focus a slot. Labels show slot role in the API stack.
       </p>
       <div className="mt-1 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-        {!Array.from({ length: 14 }, (_, i) => store.referenceImageUrls[i]).some(Boolean) && (
+        {!store.referenceImageUrls.some(Boolean) && (
           <p className="text-xs text-amber-200/70 mb-2">
             No references yet. Pick a slot, use Upload or Archive, or paste an image.
           </p>
         )}
         <div className="grid grid-cols-7 gap-1.5 w-full">
-          {Array.from({ length: 14 }, (_, i) => {
+          {Array.from({ length: REFERENCE_SLOT_COUNT }, (_, i) => {
             const url = store.referenceImageUrls[i];
             const isFocused = focusedReferenceSlotIndex === i;
             return (
@@ -264,4 +249,4 @@ export const AssetStudioReferencesPanel: React.FC<Props> = ({
       </div>
     </>
   );
-};
+});

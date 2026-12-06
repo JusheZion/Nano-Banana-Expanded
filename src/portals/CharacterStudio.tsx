@@ -79,7 +79,7 @@ import {
 import { ArcsStorageImg } from '@/components/ui/ArcsStorageImg';
 import { supabase, isSupabaseConfigured } from '@/shared/lib/supabase';
 import { resolveArcsGenerationsDisplayUrl } from '@/shared/lib/arcsGenerationsUrls';
-import { readBlobAsDataUrl } from '@/shared/utils/blobDataUrl';
+import { pasteReferenceImage, uploadReferenceImage } from '@/shared/utils/referenceImageIntake';
 import { Chip, ChipWithOptionalRemove, MultiChip, SectionAddToLibrary } from '@/portals/character-studio/CharacterTagControls';
 
 /** Gradient gold text (match Comics Studio); use with style for background. */
@@ -833,19 +833,10 @@ export const CharacterStudio: React.FC = () => {
               accept="image/*"
               className="hidden"
               onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                const slotIndex = uploadSlotIndexRef.current;
-                if (slotIndex == null) return;
                 try {
-                  const url = await readBlobAsDataUrl(file);
-                  store.setReferenceImageAt(slotIndex, url);
-                  store.setCurrentLiveImageUrl(url);
+                  await uploadReferenceImage(useCharacterStudioStore.getState, e.currentTarget, uploadSlotIndexRef);
                 } catch {
                   store.setGenerationStatus('error', 'Could not read the uploaded image.');
-                } finally {
-                  uploadSlotIndexRef.current = null;
-                  e.target.value = '';
                 }
               }}
             />
@@ -872,22 +863,7 @@ export const CharacterStudio: React.FC = () => {
                   type="button"
                   onClick={async () => {
                     try {
-                      const clipItems = await navigator.clipboard.read();
-                      for (const item of clipItems) {
-                        for (const type of item.types) {
-                          if (type.startsWith('image/')) {
-                            const blob = await item.getType(type);
-                            const url = await readBlobAsDataUrl(blob);
-                            const slots = Array.from({ length: 14 }, (_, i) => store.referenceImageUrls[i]);
-                            const firstEmpty = slots.findIndex((u) => !u);
-                            if (firstEmpty >= 0) {
-                              store.setReferenceImageAt(firstEmpty, url);
-                              store.setCurrentLiveImageUrl(url);
-                            }
-                            return;
-                          }
-                        }
-                      }
+                      await pasteReferenceImage(useCharacterStudioStore.getState);
                     } catch {
                       store.setGenerationStatus('error', 'Could not paste image from clipboard (permission or no image).');
                     }

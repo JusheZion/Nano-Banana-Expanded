@@ -14,6 +14,10 @@ declare module '*.md?raw' {
  * Anything listed here is inlined into the client bundle at build time and is therefore public.
  * Server-only secrets (e.g. the Edge Function's GEMINI_API_KEY) must never be given a VITE_ prefix.
  */
+interface ViteTypeOptions {
+  strictImportMetaEnv: unknown;
+}
+
 interface ImportMetaEnv {
   /** Supabase project URL. Absent => the app falls back to localStorage persistence. */
   readonly VITE_SUPABASE_URL?: string;
