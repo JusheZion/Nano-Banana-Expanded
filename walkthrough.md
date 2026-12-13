@@ -17863,3 +17863,29 @@ Modified:
 - The Vite type assertion failed before the strict option was enabled. Final focused verification passed 2 files and 5 tests. ESLint, TypeScript, the 2,703-module production build, and a local production preview HTTP smoke passed.
 - The full run passed 196 files and 1,652 tests, with one timeout and two worker startup failures. A targeted retry with a longer command-line timeout passed all 73 tests in the three affected files. No test settings were changed in the repo. Run a clean full suite before deployment.
 - No deployment, live vault write, API call, or signed-in browser session. No DOX ownership or child index changed.
+
+## Weekly studio reference upload ordering audit - 2026-12-13
+
+### What changed
+
+- In Asset and Character Studio, an older upload can no longer overwrite a newer upload for the same slot when the reads finish out of order.
+- A pending upload cannot replace a different reference already written to its destination while it reads. Neither discarded result can move the live preview.
+
+### Files touched
+
+- `src/shared/utils/referenceImageIntake.ts`
+- `src/portals/asset-studio/AssetStudioReferencesPanel.test.tsx`
+- `walkthrough.md` and `logs/agent-change-log.md`
+
+### Implementation notes
+
+- The shared intake module tracks the latest request by studio and slot and checks the destination's current value before publishing. Requests for different slots are independent. Superseded read failures are ignored and bookkeeping is removed when reads settle.
+- Paste and upload share the successful slot and preview write. Components retain their existing controls and error handling. No new render state, package dependency, or Vite setting was needed.
+- No folder ownership, permissions, or child index changed. Existing AGENTS edits were left intact.
+
+### Verification
+
+- Both overwrite cases failed on the baseline. The focused suite passed 2 files and 7 tests after the fix.
+- ESLint, TypeScript, and the 2,703-module production build passed. All 47 comic assets resolved; a local Vite preview served the HTML, entry JavaScript, and a public PNG.
+- Full Vitest run: 195 files and 1,646 tests passed; four other files did not start because of worker timeouts. A targeted retry passed those 4 files and all 35 tests. A clean single-run result remains outstanding; no repository test settings changed.
+- No signed-in browser, paid request, live vault mutation, or deployment.

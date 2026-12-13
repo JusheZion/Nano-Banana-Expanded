@@ -7,8 +7,18 @@ interface ReferenceImageState {
   setCurrentLiveImageUrl(url: string): void;
 }
 
+type ReadReferenceState = () => ReferenceImageState;
+
+// Each studio supplies its stable store getter. Pending reads are independent by slot.
+const pendingUploads = new WeakMap<ReadReferenceState, Map<number, symbol>>();
+
+function publishReference(state: ReferenceImageState, slot: number, url: string): void {
+  state.setReferenceImageAt(slot, url);
+  state.setCurrentLiveImageUrl(url);
+}
+
 export async function uploadReferenceImage(
-  getState: () => ReferenceImageState,
+  getState: ReadReferenceState,
   input: HTMLInputElement,
   pendingSlot: { current: number | null },
 ): Promise<void> {
@@ -19,13 +29,27 @@ export async function uploadReferenceImage(
   input.value = '';
   if (!file || slot == null || !Number.isInteger(slot) || slot < 0 || slot >= REFERENCE_SLOT_COUNT) return;
 
-  const url = await readBlobAsDataUrl(file);
-  const state = getState();
-  state.setReferenceImageAt(slot, url);
-  state.setCurrentLiveImageUrl(url);
+  const previousUrl = getState().referenceImageUrls[slot] ?? '';
+  const uploads = pendingUploads.get(getState) ?? new Map<number, symbol>();
+  pendingUploads.set(getState, uploads);
+  const request = Symbol();
+  uploads.set(slot, request);
+  const stillOwnsSlot = (state: ReferenceImageState) =>
+    uploads.get(slot) === request && (state.referenceImageUrls[slot] ?? '') === previousUrl;
+
+  try {
+    const url = await readBlobAsDataUrl(file);
+    const state = getState();
+    if (stillOwnsSlot(state)) publishReference(state, slot, url);
+  } catch (error) {
+    if (stillOwnsSlot(getState())) throw error;
+  } finally {
+    if (uploads.get(slot) === request) uploads.delete(slot);
+    if (uploads.size === 0 && pendingUploads.get(getState) === uploads) pendingUploads.delete(getState);
+  }
 }
 
-export async function pasteReferenceImage(getState: () => ReferenceImageState): Promise<void> {
+export async function pasteReferenceImage(getState: ReadReferenceState): Promise<void> {
   const items = await navigator.clipboard.read();
   for (const item of items) {
     const type = item.types.find((candidate) => candidate.startsWith('image/'));
@@ -35,8 +59,7 @@ export async function pasteReferenceImage(getState: () => ReferenceImageState): 
     const state = getState();
     for (let slot = 0; slot < REFERENCE_SLOT_COUNT; slot += 1) {
       if (state.referenceImageUrls[slot]) continue;
-      state.setReferenceImageAt(slot, url);
-      state.setCurrentLiveImageUrl(url);
+      publishReference(state, slot, url);
       break;
     }
     return;

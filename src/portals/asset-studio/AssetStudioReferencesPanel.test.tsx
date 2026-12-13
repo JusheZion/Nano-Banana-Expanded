@@ -65,4 +65,39 @@ describe('Asset Studio reference intake', () => {
     expect(uploadSlotIndexRef.current).toBe(1);
     expect(useAssetStudioStore.getState().referenceImageUrls[0]).toBe('https://example.test/upload.png');
   });
+
+  it('keeps the newest upload for the same slot when reads finish out of order', async () => {
+    const finishOlder = deferredRead();
+    const finishNewer = deferredRead();
+    const { uploadSlotIndexRef, uploadInputRef } = renderPanel();
+    const input = uploadInputRef.current;
+    if (!input) throw new Error('Missing upload input');
+    for (const name of ['older.png', 'newer.png']) {
+      uploadSlotIndexRef.current = 0;
+      fireEvent.change(input, { target: { files: [new File(['image'], name, { type: 'image/png' })] } });
+    }
+    const newer = 'https://example.test/newer.png';
+    await act(async () => finishNewer(newer));
+    await act(async () => finishOlder('https://example.test/older.png'));
+    expect(useAssetStudioStore.getState().referenceImageUrls[0]).toBe(newer);
+    expect(useAssetStudioStore.getState().currentLiveImageUrl).toBe(newer);
+  });
+
+  it('does not replace a reference added to the destination while an upload reads', async () => {
+    const finish = deferredRead();
+    const { uploadSlotIndexRef, uploadInputRef } = renderPanel();
+    const input = uploadInputRef.current;
+    if (!input) throw new Error('Missing upload input');
+    uploadSlotIndexRef.current = 0;
+    fireEvent.change(input, { target: { files: [new File(['image'], 'upload.png', { type: 'image/png' })] } });
+    const replacement = 'https://example.test/recall.png';
+    act(() => {
+      const state = useAssetStudioStore.getState();
+      state.setReferenceImageAt(0, replacement);
+      state.setCurrentLiveImageUrl(replacement);
+    });
+    await act(async () => finish('https://example.test/upload.png'));
+    expect(useAssetStudioStore.getState().referenceImageUrls[0]).toBe(replacement);
+    expect(useAssetStudioStore.getState().currentLiveImageUrl).toBe(replacement);
+  });
 });

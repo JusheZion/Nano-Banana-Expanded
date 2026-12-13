@@ -654,3 +654,37 @@
   - Targeted Vitest retry with `--pool=threads --maxWorkers=1 --testTimeout=120000` passed WriterOutlinePasteReview, SigilRegistry, and circularPanelPaths: 3 files and 73 tests.
   - Node filesystem catalog check and local Vite preview HTTP smoke passed.
 - Notes: Existing local edits were excluded. No live model, vault, or deployment action ran. Recheck the full suite on a stable host before deploying.
+
+### 2026-12-13 07:07 EST - Fix: Keep the latest studio reference upload
+
+- Job ID: 20261213-004740-arcs-reference-upload-order
+- Workflow: Heavy
+- Workflow version: lean-routing-2026-08-03
+- Model: gpt-6.2-sol
+- Started: approximately 2026-12-13 01:05 EST
+- Finished: 2026-12-13 07:07 EST
+- Elapsed: unreliable; the host clock jumped during the test runs.
+- Feature or system area: Asset and Character Studio image intake
+- Initial outcome: partial; both new tests reproduced overwrites.
+- Outcome: partial; focused, lint, build, and smoke passed; broad suite needed a retry for four worker startup errors.
+- Rerouted: none
+- Failed fix attempts: 0
+- Bugs:
+  - Pre-existing: 2
+  - Introduced and caught: 0
+  - Escaped regression: 0
+- Release result: success; audit branch only, no deployment.
+- Related job ID: 20261206-072132-arcs-reference-intake
+- Files changed: `src/shared/utils/referenceImageIntake.ts`, `src/portals/asset-studio/AssetStudioReferencesPanel.test.tsx`, and `walkthrough.md`.
+- Steps taken:
+  1. Reproduced out-of-order uploads and a pending upload overwriting a different reference in the same slot.
+  2. Added per-studio, per-slot request ownership and a commit-time check of the slot's value; reused the common publish operation for paste and upload.
+  3. Ran focused tests, static checks, build, a local HTTP smoke, and the full test discovery set.
+- Tests run:
+  - `npx vitest run src/portals/asset-studio/AssetStudioReferencesPanel.test.tsx --pool=threads --maxWorkers=1` failed on the two new regressions before the fix.
+  - Focused Vitest with the reference panel and Vite asset files passed, 2 files and 7 tests.
+  - `npm run lint` and `npm run build` passed, including TypeScript and 2,703 Vite modules.
+  - `npm run test -- --run --pool=threads --maxWorkers=1 --testTimeout=120000 --reporter=dot` passed 195 files and 1,646 tests, with four worker startup failures.
+  - Vitest retry with the same pool, worker count, and timeout passed writersWorkshopBridge, arcsWriterRoomLoreList, writerPacingRevisionQueue, and geometry: 4 files and 35 tests.
+  - Catalog existence check, loopback Vite preview HTTP smoke, and staged whitespace check passed.
+- Notes: Existing local edits were excluded. No DOX ownership changed. Run a clean full suite before deployment.
