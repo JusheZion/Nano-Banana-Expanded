@@ -7,10 +7,13 @@
 
 import type { AssetReferenceSlotRole, ReferenceSlotRole } from '@/shared/constants/referenceSlots';
 import { getSlotRole } from '@/shared/constants/referenceSlots';
+import { urlToBase64WithMime } from './referenceImageEncoding';
 import {
   createFreshSignedArcsUrl,
   isArcsGenerationsStorageUrl,
 } from '@/shared/lib/arcsGenerationsUrls';
+
+export { readBlobAsImageBase64, urlToBase64, urlToBase64WithMime } from './referenceImageEncoding';
 
 const CHARACTER_ROLE_LABELS: Record<ReferenceSlotRole, string> = {
   identity:
@@ -47,8 +50,6 @@ const BASE_DELAY_MS = 1000;
 const MAX_RETRIES = 4;
 const JITTER_MS = 500;
 
-/** Reference image download (http/blob); avoid hanging the UI forever. */
-const REFERENCE_FETCH_TIMEOUT_MS = 90_000;
 /** Gemini generateContent; large payloads can be slow but must not spin forever. */
 const GEMINI_FETCH_TIMEOUT_MS = 180_000;
 /** After headers arrive, `res.json()` can still hang on a slow/stalled body. */
@@ -99,102 +100,6 @@ function backoffDelay(attempt: number): number {
   const exponential = BASE_DELAY_MS * Math.pow(2, attempt);
   const jitter = Math.random() * JITTER_MS;
   return Math.min(exponential + jitter, 30_000);
-}
-
-/** Raw base64 payload for Gemini inlineData (no data: prefix). */
-export function readBlobAsImageBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const result = reader.result as string;
-      const base64 = result.split(',')[1];
-      if (!base64) reject(new Error('Failed to read image as base64'));
-      else resolve(base64);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
-}
-
-/** Convert data URL, blob URL, or http(s) URL to base64 string (no data URL prefix). */
-export async function urlToBase64(url: string): Promise<string> {
-  if (url.startsWith('data:')) {
-    const base64 = url.split(',')[1];
-    if (!base64) throw new Error('Invalid data URL');
-    return base64;
-  }
-  if (url.startsWith('http://') || url.startsWith('https://')) {
-    let res: Response;
-    try {
-      res = await fetchWithTimeout(url, undefined, REFERENCE_FETCH_TIMEOUT_MS);
-    } catch (e) {
-      if (isAbortError(e)) {
-        throw new Error('Reference image download timed out');
-      }
-      throw e;
-    }
-    if (!res.ok) {
-      throw new Error(`Failed to fetch reference image (${res.status})`);
-    }
-    const blob = await res.blob();
-    const b64 = await readBlobAsImageBase64(blob);
-    return b64;
-  }
-  if (url.startsWith('blob:')) {
-    try {
-      const res = await fetchWithTimeout(url, undefined, REFERENCE_FETCH_TIMEOUT_MS);
-      const blob = await res.blob();
-      return readBlobAsImageBase64(blob);
-    } catch (e) {
-      if (isAbortError(e)) {
-        throw new Error('Reference image (blob) load timed out');
-      }
-      throw e;
-    }
-  }
-  throw new Error('Unsupported URL type; use data: or blob:');
-}
-
-/** Base64 + MIME for vision / multimodal APIs (data URL, blob URL, or http(s)). */
-export async function urlToBase64WithMime(url: string): Promise<{ base64: string; mimeType: string }> {
-  if (url.startsWith('data:')) {
-    const mimeMatch = /^data:([^;]+);base64,/.exec(url);
-    const mimeType = mimeMatch?.[1]?.trim() || 'image/jpeg';
-    const base64 = url.split(',')[1];
-    if (!base64) throw new Error('Invalid data URL');
-    return { base64, mimeType };
-  }
-  if (url.startsWith('http://') || url.startsWith('https://')) {
-    let res: Response;
-    try {
-      res = await fetchWithTimeout(url, undefined, REFERENCE_FETCH_TIMEOUT_MS);
-    } catch (e) {
-      if (isAbortError(e)) {
-        throw new Error('Reference image download timed out');
-      }
-      throw e;
-    }
-    if (!res.ok) {
-      throw new Error(`Failed to fetch reference image (${res.status})`);
-    }
-    const blob = await res.blob();
-    const base64 = await readBlobAsImageBase64(blob);
-    return { base64, mimeType: blob.type || 'image/jpeg' };
-  }
-  if (url.startsWith('blob:')) {
-    try {
-      const res = await fetchWithTimeout(url, undefined, REFERENCE_FETCH_TIMEOUT_MS);
-      const blob = await res.blob();
-      const base64 = await readBlobAsImageBase64(blob);
-      return { base64, mimeType: blob.type || 'image/jpeg' };
-    } catch (e) {
-      if (isAbortError(e)) {
-        throw new Error('Reference image (blob) load timed out');
-      }
-      throw e;
-    }
-  }
-  throw new Error('Unsupported URL type; use data:, blob:, or http(s)');
 }
 
 export interface GenerateImageOptions {

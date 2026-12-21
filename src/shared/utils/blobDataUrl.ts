@@ -9,6 +9,7 @@ export function readBlobAsDataUrl(blob: Blob): Promise<string> {
       reject(new Error('Image reader returned a non-text result'));
     };
     reader.onerror = () => reject(reader.error ?? new Error('Could not read image'));
+    reader.onabort = () => reject(new DOMException('Image read aborted', 'AbortError'));
     reader.readAsDataURL(blob);
   });
 }

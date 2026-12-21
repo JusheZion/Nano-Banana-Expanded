@@ -688,3 +688,31 @@
   - Vitest retry with the same pool, worker count, and timeout passed writersWorkshopBridge, arcsWriterRoomLoreList, writerPacingRevisionQueue, and geometry: 4 files and 35 tests.
   - Catalog existence check, loopback Vite preview HTTP smoke, and staged whitespace check passed.
 - Notes: Existing local edits were excluded. No DOX ownership changed. Run a clean full suite before deployment.
+
+### 2026-12-20 15:40 EST - Fix: Bound reference image downloads and file reads
+
+- Job ID: 20261220-072117-arcs-image-reference-io
+- Workflow: Heavy
+- Workflow version: lean-routing-2026-08-03
+- Model: gpt-6.2-sol
+- Started: approximately 2026-12-20 07:22 EST
+- Finished: approximately 2026-12-20 15:40 EST
+- Elapsed: unreliable; host timestamps jumped during verification.
+- Feature or system area: shared file reads and Gemini reference preparation
+- Initial outcome: partial; three new tests reproduced the defects.
+- Outcome: partial; focused, lint, build, and smoke passed; full suite had timeouts and runner errors.
+- Rerouted: none
+- Failed fix attempts: 0
+- Bugs: Pre-existing: 3; Introduced and caught: 0; Escaped regression: 0.
+- Release result: success; audit branch only, no deployment.
+- Related job ID: none
+- Files changed: `src/shared/api/geminiImageApi.ts`, `src/shared/api/referenceImageEncoding.ts`, `src/shared/api/__tests__/geminiImageReferences.test.ts`, `src/shared/utils/blobDataUrl.ts`, and `walkthrough.md`.
+- Steps taken: Reproduced stalled bodies, unsuccessful blob responses, and aborted file reads. Unified reference conversion while retaining the Gemini exports and verified recovery without calling the model.
+- Tests run:
+  - `npx vitest run src/shared/api/__tests__/geminiImageReferences.test.ts --pool=threads --maxWorkers=1`: three failures before the fix; four passed afterward.
+  - `npm run lint` and `npm run build` passed, including TypeScript.
+  - `npm run test -- --run --pool=threads --maxWorkers=1 --testTimeout=120000 --reporter=dot`: 192 files and 1,665 tests passed; three test timeouts and five runner errors, plus a worker shutdown warning.
+  - Threaded retry of the eight named files: 7 files and 46 tests passed; WriterOutlinePasteReview worker did not start.
+  - `npx vitest run src/portals/writer/__tests__/WriterOutlinePasteReview.test.tsx --pool=forks --maxWorkers=1 --testTimeout=120000`: 1 file and 47 tests passed.
+  - Node catalog existence check, local Vite HTTP preview smoke, and staged whitespace check passed.
+- Notes: No repository test settings or DOX ownership changed. Keep unrelated edits out of the commit. Run a clean full suite before deployment.

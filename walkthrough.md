@@ -17889,3 +17889,23 @@ Modified:
 - ESLint, TypeScript, and the 2,703-module production build passed. All 47 comic assets resolved; a local Vite preview served the HTML, entry JavaScript, and a public PNG.
 - Full Vitest run: 195 files and 1,646 tests passed; four other files did not start because of worker timeouts. A targeted retry passed those 4 files and all 35 tests. A clean single-run result remains outstanding; no repository test settings changed.
 - No signed-in browser, paid request, live vault mutation, or deployment.
+
+## Weekly reference image decoding audit - 2026-12-20
+
+### What changed
+
+- Reference downloads keep the abort deadline active until the body has been read, not just until response headers arrive.
+- Unsuccessful blob URL responses are rejected before encoding. HTTP and blob URLs now share that check.
+- Aborted file reads reject instead of leaving callers pending. Gemini conversion uses the shared reader and no longer casts a potentially null result to a string.
+
+### Implementation
+
+- Extracted `src/shared/api/referenceImageEncoding.ts` and preserved the existing Gemini exports. Both base64 entry points share the same conversion path. Model submission and retry policy are unchanged.
+- Updated `src/shared/utils/blobDataUrl.ts` and added regressions in `src/shared/api/__tests__/geminiImageReferences.test.ts`. No UI state, permissions, or DOX ownership changed.
+
+### Verification
+
+- Three regressions failed on the baseline; all four focused tests passed after the fix.
+- ESLint, TypeScript, production build, all 47 comic catalog paths, and a local HTTP smoke of the built HTML, JavaScript, and a public PNG passed.
+- Full suite: 192 files and 1,665 tests passed, with three test timeouts, five runner errors, and a worker shutdown warning. All eight named files passed across targeted retries: seven files and 46 tests with threads, then the remaining Writer file and 47 tests with forks. The broad gate remains incomplete.
+- No paid model call, authenticated browser session, live write, or deployment.
